@@ -23,7 +23,7 @@ jobs:
         uses: caffeinelabs/setup-mops@v1
 
       - name: Make sure moc is installed
-        run: mops toolchain init && mops toolchain bin moc
+        run: mops toolchain bin moc
 
       - name: Show versions
         run: |
@@ -34,13 +34,16 @@ jobs:
         run: mops install
 
       - name: Make sure pocket-ic is installed
-        run: mops toolchain init && mops toolchain bin pocket-ic
+        run: mops toolchain bin pocket-ic
+
+      - name: Make sure wasm-opt is installed
+        run: mops toolchain bin wasm-opt
 
       - name: Run tests
         run: mops test
 
       - name: Run benchmarks
-        run: mops bench --replica pocket-ic
+        run: mops bench
 
   fmt:
     name: Formatting Check
