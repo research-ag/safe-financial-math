@@ -1,16 +1,6 @@
 # Changelog
 
-## Unreleased
-
-- `multiplyNatByFloatMinSafe` / `multiplyNatByFloatMaxSafe`: take the exact
-  integer path from a product of `2 ** 52` on instead of `2 ** 53`. Between
-  the two, adjacent `Float`s are `1` apart, so the `Float` product was already
-  rounded to an integer and could land on the unsafe side of the exact product
-  (#1)
-- docs: `multiplyNatByFloatMin` / `multiplyNatByFloatMax` are a safe bound only
-  while the product stays below `2 ** 52`
-
-## 0.0.1
+## 0.0.1 (unreleased)
 
 - initial version
 - `multiplyNatByFloatMin`: Nat-by-Float multiplication with flooring, rounding
@@ -20,14 +10,14 @@
 - both keep the representation error of a decimal multiplier from costing a
   unit (`multiplyNatByFloatMax(4_000, 0.0125)` is `50`, not `51`) at the cost
   of the result being up to one unit off the exact product; both are a safe
-  bound only while `value` and the product stay below `2 ** 53`, above which
-  the `Float` product can drift from the exact product by more than one unit
+  bound only while the product stays below `2 ** 52`, above which the `Float`
+  product can land on the unsafe side of the exact product
 - `multiplyNatByFloatMinSafe` / `multiplyNatByFloatMaxSafe`: precision-safe
   counterparts that behave identically to `multiplyNatByFloatMin` /
-  `multiplyNatByFloatMax` below `2 ** 53`, but switch to exact integer
-  arithmetic once the product reaches that limit, where `Float` can no longer
-  represent every integer and rounding to nearest can land arbitrarily far on
-  the unsafe side of the product: the multiplier is decomposed into the
+  `multiplyNatByFloatMax` below `2 ** 52`, but switch to exact integer
+  arithmetic once the product reaches that limit, where adjacent `Float`s are
+  `1` or more apart and rounding to nearest can land on the unsafe side of the
+  product (#1): the multiplier is decomposed into the
   fraction `numerator / 2 ** k` it denotes and the product is evaluated on
   unbounded `Nat`s, so the result is a safe bound at any magnitude
 - `scaleFloat`: scale a Float by a power of ten
