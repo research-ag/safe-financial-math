@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.0.1
+## 0.0.1 (unreleased)
 
 - initial version
 - `multiplyNatByFloatMin`: Nat-by-Float multiplication with flooring, rounding
@@ -10,14 +10,15 @@
 - both keep the representation error of a decimal multiplier from costing a
   unit (`multiplyNatByFloatMax(4_000, 0.0125)` is `50`, not `51`) at the cost
   of the result being up to one unit off the exact product; both are a safe
-  bound only while `value` and the product stay below `2 ** 53`, above which
-  the `Float` product can drift from the exact product by more than one unit
+  bound only while `value` is at most `2 ** 53` and the product stays below
+  `2 ** 52`, beyond which the `Float` product can land on the unsafe side of
+  the exact product
 - `multiplyNatByFloatMinSafe` / `multiplyNatByFloatMaxSafe`: precision-safe
   counterparts that behave identically to `multiplyNatByFloatMin` /
-  `multiplyNatByFloatMax` below `2 ** 53`, but switch to exact integer
-  arithmetic once the product reaches that limit, where `Float` can no longer
-  represent every integer and rounding to nearest can land arbitrarily far on
-  the unsafe side of the product: the multiplier is decomposed into the
+  `multiplyNatByFloatMax` within those limits, but switch to exact integer
+  arithmetic once `value` exceeds `2 ** 53` or the product reaches `2 ** 52`, where adjacent `Float`s are
+  `1` or more apart and rounding to nearest can land on the unsafe side of the
+  product (#1): the multiplier is decomposed into the
   fraction `numerator / 2 ** k` it denotes and the product is evaluated on
   unbounded `Nat`s, so the result is a safe bound at any magnitude
 - `scaleFloat`: scale a Float by a power of ten

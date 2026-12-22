@@ -15,9 +15,10 @@
 /// The helpers here bound the rounding direction explicitly so callers can pick
 /// the safe side (floor for what you pay out, ceil for what you collect).
 /// `multiplyNatByFloatMin`/`multiplyNatByFloatMax` round the `Float` product
-/// directly, which is a safe bound as long as `value` and the product both
-/// stay below `2 ** 53`; `multiplyNatByFloatMinSafe`/`multiplyNatByFloatMaxSafe`
-/// add a fallback to exact integer arithmetic above that limit, where no
+/// directly, which is a safe bound as long as `value` is at most `2 ** 53`
+/// and the product below `2 ** 52`; `multiplyNatByFloatMinSafe`/
+/// `multiplyNatByFloatMaxSafe` add a fallback to exact integer arithmetic
+/// beyond either limit, where no
 /// rounding can creep in at all, at the cost of being slower whenever that
 /// fallback is taken.
 ///
@@ -60,22 +61,24 @@ module {
   /// Use this when the result is an amount you are going to *pay out* (e.g. the
   /// base tokens a bidder receives), so that rounding never works against the
   /// canister: the returned value is always less than or equal to the exact
-  /// mathematical product of `value` and `multiplier`, *provided* that product
-  /// stays below `2 ** 53`.
+  /// mathematical product of `value` and `multiplier`, *provided* `value` is
+  /// at most `2 ** 53` and that product stays below `2 ** 52`.
   ///
-  /// Below that limit every integer is representable as a `Float`, so
-  /// converting `value` is exact and the product is off from the true value by
-  /// less than one unit — flooring it absorbs the difference. This is also what
+  /// Within those limits converting `value` is exact and adjacent `Float`s are at
+  /// most `0.5` apart, so the rounded product keeps the fractional part that
+  /// flooring removes. From `2 ** 52` on adjacent `Float`s are `1` apart: the
+  /// product is already rounded to an integer, possibly above the true value. This is also what
   /// keeps a `Float` that merely approximates a decimal from costing a unit of
   /// rounding — `0.0125` denotes `0.012500000000000000693...`, and the example
   /// below still yields the expected `50`.
   ///
-  /// This function does *not* switch to exact integer arithmetic once `value`
-  /// or the product crosses `2 ** 53`: it always computes the product as a
-  /// `Float`, so for large operands the result can drift from the true product
-  /// by more than one unit, in either direction. Use `multiplyNatByFloatMinSafe`
-  /// when `value` or the product may exceed `2 ** 53` and the floor still has to
-  /// be exact.
+  /// This function does *not* switch to exact integer arithmetic once the
+  /// product reaches `2 ** 52`: it always computes the product as a `Float`, so
+  /// for large operands the result can drift from the true product, in either
+  /// direction. Above `2 ** 53` converting `value` rounds too, so even a small
+  /// product can land above the exact one. Use `multiplyNatByFloatMinSafe`
+  /// when `value` may exceed `2 ** 53` or the product may reach `2 ** 52` and
+  /// the floor still has to be exact.
   ///
   /// Example:
   /// ```motoko include=import
@@ -101,9 +104,10 @@ module {
   /// require as a minimum (e.g. the quote tokens a bidder must lock for a
   /// margin), so that rounding never works against the canister: the returned
   /// value is always greater than or equal to the exact mathematical product of
-  /// `value` and `multiplier`, *provided* that product stays below `2 ** 53`.
+  /// `value` and `multiplier`, *provided* `value` is at most `2 ** 53` and that
+  /// product stays below `2 ** 52`.
   ///
-  /// Below that limit the guarantee is the weaker one that the result is the
+  /// Within those limits the guarantee is the weaker one that the result is the
   /// ceiling of the *rounded* product, which can be one unit below the exact
   /// product. That is the deliberate trade for treating a `Float` as the
   /// decimal it was written as: the double nearest `0.0125` is
@@ -112,13 +116,14 @@ module {
   /// when the multiplier has to be an exact decimal and the collected amount
   /// must never be short.
   ///
-  /// This function does *not* switch to exact integer arithmetic once `value`
-  /// or the product crosses `2 ** 53`: it always computes the product as a
-  /// `Float`, so for large operands the result can drift from the true product
-  /// by more than one unit, in either direction — including *below* it, which
-  /// is precisely what a ceiling must never do. Use `multiplyNatByFloatMaxSafe`
-  /// when `value` or the product may exceed `2 ** 53` and the ceiling still has
-  /// to be a genuine upper bound.
+  /// This function does *not* switch to exact integer arithmetic once the
+  /// product reaches `2 ** 52`: it always computes the product as a `Float`, so
+  /// for large operands the result can drift from the true product, in either
+  /// direction — including *below* it, which is precisely what a ceiling must
+  /// never do. Above `2 ** 53` converting `value` rounds too, so even a small
+  /// product can land below the exact one. Use `multiplyNatByFloatMaxSafe`
+  /// when `value` may exceed `2 ** 53` or the product may reach `2 ** 52` and
+  /// the ceiling still has to be a genuine upper bound.
   ///
   /// Example:
   /// ```motoko include=import
@@ -145,26 +150,27 @@ module {
   /// canister: the returned value is always less than or equal to the exact
   /// mathematical product of `value` and `multiplier`.
   ///
-  /// As long as `value` and the product both stay below `2 ** 53`, the product
-  /// is computed in floating point: every integer in that range is
-  /// representable, so the `Float` result is less than one unit away from the
-  /// exact product, and flooring it absorbs the difference. This is also what
+  /// As long as `value` is at most `2 ** 53` and the product stays below
+  /// `2 ** 52`, it is computed in floating point: converting `value` is exact and adjacent `Float`s are at most `0.5`
+  /// apart, so the rounded product keeps the fractional part that flooring
+  /// removes. This is also what
   /// keeps a `Float` that merely approximates a decimal from costing a unit of
   /// rounding — `0.0125` denotes `0.012500000000000000693...`, and the example
   /// below still yields the expected `50`.
   ///
-  /// Above `2 ** 53` that reasoning breaks down: not every integer is
-  /// representable any more, so both the conversion of `value` and the
-  /// multiplication round to nearest and either can push the result *above* the
-  /// exact product — which is precisely what this function must never do. For
+  /// From `2 ** 52` on that reasoning breaks down: adjacent `Float`s are `1`
+  /// apart and above `2 ** 53` not every integer is representable any more, so
+  /// the multiplication (and above `2 ** 53` the conversion of `value`) rounds
+  /// to an integer that can be *above* the exact product — which is precisely what this function must never do. For
   /// those products `multiplier` is instead decomposed into the exact fraction
   /// `numerator / 2 ** k` that it denotes, and the multiplication and division
   /// are carried out on unbounded `Nat`s, so the result is exact no matter how
   /// large the operands are.
   ///
   /// This is the counterpart to `multiplyNatByFloatMin` that stays correct
-  /// once `value` or the product can exceed `2 ** 53`; reach for the plain
-  /// version instead when operands are known to stay under that limit, since
+  /// once `value` can exceed `2 ** 53` or the product can reach `2 ** 52`;
+  /// reach for the plain version instead when operands are known to stay under
+  /// those limits, since
   /// it skips the exact-arithmetic fallback entirely.
   ///
   /// Example:
@@ -183,7 +189,7 @@ module {
       // most once. A `NaN` or infinite product fails this test and falls
       // through to the exact path, which rejects both.
       let product = multiplier * Prim.intToFloat(value);
-      if (Prim.floatAbs(product) < mantissaLimitAsFloat) {
+      if (Prim.floatAbs(product) < floatPathLimit) {
         return Prim.abs(Prim.floatToInt(Prim.floatFloor(product)));
       };
     };
@@ -205,11 +211,12 @@ module {
   /// value is always greater than or equal to the exact mathematical product of
   /// `value` and `multiplier`.
   ///
-  /// Like `multiplyNatByFloatMinSafe`, products below `2 ** 53` are computed in
-  /// floating point and larger ones in exact integer arithmetic, where rounding
-  /// to nearest can otherwise land *below* the exact product.
+  /// Like `multiplyNatByFloatMinSafe`, products below `2 ** 52` of a `value` of
+  /// at most `2 ** 53` are computed in floating point and all others in exact
+  /// integer arithmetic, where rounding to nearest can otherwise land *below*
+  /// the exact product.
   ///
-  /// Below `2 ** 53` the guarantee is therefore the weaker one that the result
+  /// On the floating-point path the guarantee is therefore the weaker one that the result
   /// is the ceiling of the *rounded* product, which can be one unit below the
   /// exact product. That is the deliberate trade for treating a `Float` as the
   /// decimal it was written as: the double nearest `0.0125` is
@@ -219,8 +226,9 @@ module {
   /// must never be short.
   ///
   /// This is the counterpart to `multiplyNatByFloatMax` that stays correct
-  /// once `value` or the product can exceed `2 ** 53`; reach for the plain
-  /// version instead when operands are known to stay under that limit, since
+  /// once `value` can exceed `2 ** 53` or the product can reach `2 ** 52`;
+  /// reach for the plain version instead when operands are known to stay under
+  /// those limits, since
   /// it skips the exact-arithmetic fallback entirely.
   ///
   /// Example:
@@ -239,7 +247,7 @@ module {
       // most once. A `NaN` or infinite product fails this test and falls
       // through to the exact path, which rejects both.
       let product = multiplier * Prim.intToFloat(value);
-      if (Prim.floatAbs(product) < mantissaLimitAsFloat) {
+      if (Prim.floatAbs(product) < floatPathLimit) {
         return Prim.abs(Prim.floatToInt(Prim.floatCeil(product)));
       };
     };
@@ -280,12 +288,18 @@ module {
   // private functionality
 
   /// `2 ** 53`: up to this magnitude every integer is representable as a
-  /// `Float`, so a `Float` product that stays below it — and was formed from an
-  /// exactly converted `value` — is less than one unit away from the exact
-  /// product, which makes flooring or ceiling it meaningful. Above it, `Float`
-  /// arithmetic has to be abandoned for exact integer arithmetic.
+  /// `Float`, so `value` converts exactly. Larger values always take the exact
+  /// integer path.
   let mantissaLimit : Nat = 9_007_199_254_740_992;
-  let mantissaLimitAsFloat : Float = 9_007_199_254_740_992.0;
+
+  /// `2 ** 52`: below this magnitude adjacent `Float`s are at most `0.5`
+  /// apart, so a rounded product still carries a fractional part that flooring
+  /// or ceiling can act on. Between `2 ** 52` and `2 ** 53` adjacent `Float`s
+  /// are `1` apart: the product is already rounded to an integer, possibly on
+  /// the unsafe side of the exact product, and flooring or ceiling it changes
+  /// nothing. The Safe functions therefore use the `Float` path only below
+  /// this limit.
+  let floatPathLimit : Float = 4_503_599_627_370_496.0;
 
   /// Splits the magnitude of a finite `Float` into an exact
   /// `(numerator, exponent)` pair, so that
