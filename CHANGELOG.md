@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- `multiplyNatByFloatMinSafe` / `multiplyNatByFloatMaxSafe`: take the exact
+  integer path from a product of `2 ** 52` on instead of `2 ** 53`. Between
+  the two, adjacent `Float`s are `1` apart, so the `Float` product was already
+  rounded to an integer and could land on the unsafe side of the exact product
+  (#1)
+- docs: `multiplyNatByFloatMin` / `multiplyNatByFloatMax` are a safe bound only
+  while the product stays below `2 ** 52`
+
 ## 0.0.1
 
 - initial version

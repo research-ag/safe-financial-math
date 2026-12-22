@@ -11,7 +11,7 @@ The package is organised as a few modules:
 
 - the root module (`mo:safe-financial-math`) — `Nat`-by-`Float` multiplication,
   both a plain, cheaper form (`multiplyNatByFloatMin` / `multiplyNatByFloatMax`)
-  and a precision-safe form for operands that may exceed `2 ** 53`
+  and a precision-safe form for products that may reach `2 ** 52`
   (`multiplyNatByFloatMinSafe` / `multiplyNatByFloatMaxSafe`), plus decimal
   scaling (`scaleFloat`);
 - `mo:safe-financial-math/DecimalInt` — an arbitrary-precision, `Int`-backed
@@ -47,10 +47,10 @@ This package makes the rounding direction explicit and bounds it safely:
 - multiply-and-**floor** for amounts you pay out (never overpay), and
 - multiply-and-**ceil** for amounts you collect or require (never undercharge).
 
-While the product stays below `2 ** 53`, where every integer is still
-representable, the `Float` result is at most one unit away from the exact
-product and rounding it is enough — this is what `multiplyNatByFloatMin` /
-`multiplyNatByFloatMax` do, always. Above `2 ** 53` that is no longer enough:
+While the product stays below `2 ** 52`, where adjacent `Float`s are at most
+`0.5` apart, the rounded product keeps its fractional part and flooring or
+ceiling it is enough — this is what `multiplyNatByFloatMin` /
+`multiplyNatByFloatMax` do, always. From `2 ** 52` on that is no longer enough:
 `multiplyNatByFloatMinSafe` / `multiplyNatByFloatMaxSafe` detect the crossing
 and fall back to exact, unbounded integer arithmetic, so the bound holds at any
 magnitude, at the cost of being slower whenever that fallback is taken.
@@ -62,19 +62,19 @@ Root module (`mo:safe-financial-math`):
 ```motoko
 module {
   // Multiplies value by multiplier, flooring the result. Cheap, but only a
-  // safe payout amount while value and the product stay below 2 ** 53.
+  // safe payout amount while the product stays below 2 ** 52.
   public func multiplyNatByFloatMin(value : Nat, multiplier : Float) : Nat;
 
   // Multiplies value by multiplier, ceiling the result. Cheap, but only a
-  // safe required amount while value and the product stay below 2 ** 53.
+  // safe required amount while the product stays below 2 ** 52.
   public func multiplyNatByFloatMax(value : Nat, multiplier : Float) : Nat;
 
   // Like multiplyNatByFloatMin, but falls back to exact integer arithmetic
-  // above 2 ** 53, so it is a safe payout amount at any magnitude.
+  // from 2 ** 52 on, so it is a safe payout amount at any magnitude.
   public func multiplyNatByFloatMinSafe(value : Nat, multiplier : Float) : Nat;
 
   // Like multiplyNatByFloatMax, but falls back to exact integer arithmetic
-  // above 2 ** 53, so it is a safe required amount at any magnitude.
+  // from 2 ** 52 on, so it is a safe required amount at any magnitude.
   public func multiplyNatByFloatMaxSafe(value : Nat, multiplier : Float) : Nat;
 
   // Converts value to Float after truncating unrepresentable low-order bits.
@@ -166,7 +166,7 @@ import FinancialMath "mo:safe-financial-math";
 import FinancialMath "mo:safe-financial-math";
 
 // A bidder buys 4_000 base units at a clearing price of 0.0125 quote per unit.
-// Both operands are well below 2 ** 53, so the plain variants are enough.
+// The product is well below 2 ** 52, so the plain variants are enough.
 // Use the flooring variant for the payout so the canister never overpays.
 let payout = FinancialMath.multiplyNatByFloatMin(4_000, 0.0125); // 50
 
@@ -174,7 +174,7 @@ let payout = FinancialMath.multiplyNatByFloatMin(4_000, 0.0125); // 50
 // undercharges.
 let required = FinancialMath.multiplyNatByFloatMax(4_000, 0.0125); // 50
 
-// When value or the product might exceed 2 ** 53 (e.g. quantities in a
+// When the product might reach 2 ** 52 (e.g. quantities in a
 // token's smallest denomination), use the Safe variants instead so the bound
 // holds at any magnitude.
 let bigPayout = FinancialMath.multiplyNatByFloatMinSafe(50_000_000_000_000_000_000, 0.0125);
@@ -244,24 +244,27 @@ npx -y prettier --plugin prettier-plugin-motoko --check '**/*.{mo,json,md}'
 
 `multiplyNatByFloatMin` and `multiplyNatByFloatMax` are the cheap, simple
 functions: they always convert `value` to a `Float`, multiply, and floor or
-ceil the result. Every integer below `2 ** 53` is representable, and `value` is
-converted exactly, so as long as `value` and the product both stay under that
-limit the `Float` product is off by less than one unit and the rounding step
-absorbs the error. It also absorbs the error in the multiplier itself, which
+ceil the result. Below `2 ** 53` `value` is converted exactly, and below
+`2 ** 52` adjacent `Float`s are at most `0.5` apart, so as long as the product
+stays under `2 ** 52` the rounded product keeps its fractional part and the
+rounding step absorbs the error. It also absorbs the error in the multiplier itself, which
 matters in practice: the double nearest `0.0125` is
 `0.012500000000000000693...`, so a _strict_ ceiling of `4_000 * 0.0125` would
 be `51`, and this path returns the expected `50`. The price of that
-convenience is twofold: below `2 ** 53` the result can be one unit off the
+convenience is twofold: below `2 ** 52` the result can be one unit off the
 exact product — reach for `DecimalNat`/`DecimalInt` when the multiplier has to
 be an exact decimal and even a single unit must not be lost — and at or above
-`2 ** 53` the guarantee lapses entirely, since these two functions never check
-for it.
+`2 ** 52` the guarantee lapses entirely, since these two functions never check
+for it. Between `2 ** 52` and `2 ** 53` adjacent `Float`s are `1` apart, so the
+product is already rounded to an integer, possibly on the unsafe side, and
+flooring or ceiling it changes nothing.
 
 `multiplyNatByFloatMinSafe` and `multiplyNatByFloatMaxSafe` are the drop-in
 replacements that stay correct at any magnitude, at the cost of a fallback path
 that is slower once it is taken. They pick their strategy from the magnitude of
-the product: below `2 ** 53` they behave exactly like the plain functions
-above. At or above `2 ** 53` that reasoning breaks down: integers are no longer
+the product: below `2 ** 52` they behave exactly like the plain functions
+above. At or above `2 ** 52` they take the exact path; at or above `2 ** 53` the
+reasoning breaks down even further: integers are no longer
 all representable, so a rounding error is no longer bounded by one unit, and
 both the conversion of `value` and the multiplication round to nearest — in
 whichever direction happens to be closer, including the unsafe one. Multiplying
@@ -331,13 +334,13 @@ already denotes an integer, so all three return it exactly, without rounding.
 - All four multiplication functions trap if `multiplier` is `NaN` or infinite
   (neither denotes a rational number).
 - `multiplyNatByFloatMin` and `multiplyNatByFloatMax` are a safe bound only
-  while `value` and the product both stay below `2 ** 53`; above that they
+  while the product stays below `2 ** 52`; above that they
   keep computing a `Float` product, which can drift from the exact product by
   more than one unit in either direction. Below the limit they can still be
   one unit off the exact product, in exchange for tolerating the
   representation error of a decimal multiplier.
 - `multiplyNatByFloatMinSafe` and `multiplyNatByFloatMaxSafe` are exact bounds
-  on the mathematical product once the product reaches `2 ** 53`; below that
+  on the mathematical product once the product reaches `2 ** 52`; below that
   they behave identically to the plain functions, including the possible
   one-unit gap.
 - A negative `multiplier` returns the absolute value of the rounded product,

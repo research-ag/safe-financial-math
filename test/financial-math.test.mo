@@ -4,8 +4,8 @@ import Float "mo:core/Float";
 import FinancialMath "../src/lib";
 
 // `multiplyNatByFloatMin`/`multiplyNatByFloatMax` always round a Float product,
-// which is a safe bound only while `value` and the product both stay below
-// 2 ** 53. `multiplyNatByFloatMinSafe`/`multiplyNatByFloatMaxSafe` add a
+// which is a safe bound only while the product stays below 2 ** 52.
+// `multiplyNatByFloatMinSafe`/`multiplyNatByFloatMaxSafe` add a
 // fallback to exact integer arithmetic above that limit, so they stay a safe
 // bound at any magnitude. Both pairs are tested below, along with the boundary
 // between the two regimes for the Safe versions and a demonstration of where
@@ -245,6 +245,23 @@ test(
     assert FinancialMath.multiplyNatByFloatMaxSafe(9_007_199_254_740_991, 3.0) == 27_021_597_764_222_973;
     // 6_000_000_000_000_001 * 3 rounds up to ...004 as a Float.
     assert FinancialMath.multiplyNatByFloatMinSafe(6_000_000_000_000_001, 3.0) == 18_000_000_000_000_003;
+  },
+);
+
+test(
+  "products between 2 ** 52 and 2 ** 53 are bounded on the safe side",
+  func() {
+    // In this range adjacent Floats are 1 apart, so the Float product is
+    // already rounded to an integer and flooring/ceiling it does nothing. It
+    // can then land on the unsafe side of the exact product, so these products
+    // must take the exact path. See issue #1.
+
+    // 4_053_280_197_435_900 * 1.1111 is 4_503_599_627_371_028.39...
+    assert FinancialMath.multiplyNatByFloatMinSafe(4_053_280_197_435_900, 1.1111) == 4_503_599_627_371_028;
+    assert FinancialMath.multiplyNatByFloatMaxSafe(4_053_280_197_435_900, 1.1111) == 4_503_599_627_371_029;
+    // 2_205_910_653_736_655 * 3.3333 is 7_352_961_982_100_391.95...
+    assert FinancialMath.multiplyNatByFloatMinSafe(2_205_910_653_736_655, 3.3333) == 7_352_961_982_100_391;
+    assert FinancialMath.multiplyNatByFloatMaxSafe(2_205_910_653_736_655, 3.3333) == 7_352_961_982_100_392;
   },
 );
 
