@@ -10,12 +10,13 @@
 - both keep the representation error of a decimal multiplier from costing a
   unit (`multiplyNatByFloatMax(4_000, 0.0125)` is `50`, not `51`) at the cost
   of the result being up to one unit off the exact product; both are a safe
-  bound only while the product stays below `2 ** 52`, above which the `Float`
-  product can land on the unsafe side of the exact product
+  bound only while `value` is at most `2 ** 53` and the product stays below
+  `2 ** 52`, beyond which the `Float` product can land on the unsafe side of
+  the exact product
 - `multiplyNatByFloatMinSafe` / `multiplyNatByFloatMaxSafe`: precision-safe
   counterparts that behave identically to `multiplyNatByFloatMin` /
-  `multiplyNatByFloatMax` below `2 ** 52`, but switch to exact integer
-  arithmetic once the product reaches that limit, where adjacent `Float`s are
+  `multiplyNatByFloatMax` within those limits, but switch to exact integer
+  arithmetic once `value` exceeds `2 ** 53` or the product reaches `2 ** 52`, where adjacent `Float`s are
   `1` or more apart and rounding to nearest can land on the unsafe side of the
   product (#1): the multiplier is decomposed into the
   fraction `numerator / 2 ** k` it denotes and the product is evaluated on

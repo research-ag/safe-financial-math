@@ -4,9 +4,9 @@ import Float "mo:core/Float";
 import FinancialMath "../src/lib";
 
 // `multiplyNatByFloatMin`/`multiplyNatByFloatMax` always round a Float product,
-// which is a safe bound only while the product stays below 2 ** 52.
-// `multiplyNatByFloatMinSafe`/`multiplyNatByFloatMaxSafe` add a
-// fallback to exact integer arithmetic above that limit, so they stay a safe
+// which is a safe bound only while `value` is at most 2 ** 53 and the product
+// stays below 2 ** 52. `multiplyNatByFloatMinSafe`/`multiplyNatByFloatMaxSafe`
+// add a fallback to exact integer arithmetic beyond either limit, so they stay a safe
 // bound at any magnitude. Both pairs are tested below, along with the boundary
 // between the two regimes for the Safe versions and a demonstration of where
 // the plain versions stop being a safe bound.
@@ -262,6 +262,26 @@ test(
     // 2_205_910_653_736_655 * 3.3333 is 7_352_961_982_100_391.95...
     assert FinancialMath.multiplyNatByFloatMinSafe(2_205_910_653_736_655, 3.3333) == 7_352_961_982_100_391;
     assert FinancialMath.multiplyNatByFloatMaxSafe(2_205_910_653_736_655, 3.3333) == 7_352_961_982_100_392;
+  },
+);
+
+test(
+  "a Float product that rounds to exactly 2 ** 52 takes the exact path",
+  func() {
+    // (2 ** 52 - 1) * (1 + 2 ** -52) is 2 ** 52 - 2 ** -52, which rounds to
+    // 2 ** 52 as a Float. The Float path would floor that to 2 ** 52.
+    assert FinancialMath.multiplyNatByFloatMinSafe(4_503_599_627_370_495, 1.0000000000000002) == 4_503_599_627_370_495;
+    assert FinancialMath.multiplyNatByFloatMaxSafe(4_503_599_627_370_495, 1.0000000000000002) == 4_503_599_627_370_496;
+  },
+);
+
+test(
+  "a value above 2 ** 53 takes the exact path even for a small product",
+  func() {
+    // (2 ** 60 - 1) * 2 ** -10 is 2 ** 50 - 2 ** -10, but 2 ** 60 - 1 converts
+    // to 2 ** 60, so the Float product is exactly 2 ** 50.
+    assert FinancialMath.multiplyNatByFloatMinSafe(1_152_921_504_606_846_975, 0.0009765625) == 1_125_899_906_842_623;
+    assert FinancialMath.multiplyNatByFloatMaxSafe(1_152_921_504_606_846_975, 0.0009765625) == 1_125_899_906_842_624;
   },
 );
 
